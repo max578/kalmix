@@ -69,6 +69,10 @@
 #' @param monotone Logical scalar -- whether every anchor's divergence profile
 #'   decreases with lag, the condition under which the efficient and exact
 #'   range functionals are the same functional.
+#' @param anchors A data frame with one row per lead-time anchor, as returned
+#'   in `attr(, "anchors")` by [causal_information_rate()]: each anchor's
+#'   range and whether it was censored, truncated by the end of the record or
+#'   undecayed at its last lag. Empty when the lead-time was not requested.
 #'
 #' @returns An S7 object of class `aci_fit`.
 #' @family causal
@@ -106,6 +110,10 @@ aci_fit <- S7::new_class(
     monotone = S7::new_property(
       class = S7::class_logical,
       default = NA
+    ),
+    anchors = S7::new_property(
+      class = S7::class_data.frame,
+      default = quote(data.frame())
     )
   ),
   validator = function(self) {
@@ -260,12 +268,19 @@ aci_fit <- S7::new_class(
 #' @param n_lag Integer scalar or `NULL` -- the number of window lengths the
 #'   divergence profile behind the lead-time is evaluated at; passed to
 #'   [causal_information_rate()], which also checks the quadrature has
-#'   converged. Defaults to `NULL` (every lag, capped at 65 points).
+#'   converged. Defaults to `NULL` (every lag, capped at 401 points).
 #' @param engine Character -- the lead-time engine, `"online"` (default) or
 #'   `"expanding"`; passed to [causal_information_rate()].
 #' @param functional Character -- `"objective"` (default) for the efficient
 #'   integral form of the range, `"objective_exact"` for the threshold-averaged
 #'   form; passed to [causal_information_rate()].
+#' @param margin Numeric scalar in `(0, 1)` -- the fraction of its peak an
+#'   anchor's divergence profile must have decayed below by its last evaluated
+#'   lag for that anchor to count as resolved rather than censored; passed to
+#'   [causal_information_rate()]. Defaults to `0.1`.
+#' @param tol Numeric scalar -- the relative change a thinned quadrature grid
+#'   may make to the lead-time before it counts as unconverged; passed to
+#'   [causal_information_rate()]. Defaults to `0.02`.
 #' @param mechanism Optional declared provenance for the model as the
 #'   data-generating mechanism: `NULL` (the default, an unverified
 #'   mechanism), or a list carrying a `verified_on` `Date` on which the model
@@ -318,6 +333,8 @@ aci <- function(model,
                 n_lag = NULL,
                 engine = c("online", "expanding"),
                 functional = c("objective", "objective_exact"),
+                margin = 0.1,
+                tol = 0.02,
                 mechanism = NULL,
                 alpha = 0.05,
                 transition = NULL,
@@ -358,17 +375,19 @@ aci <- function(model,
   censored <- FALSE
   monotone <- NA
   converged <- NA
+  anchors <- data.frame()
   if (isTRUE(lead_time)) {
     rate <- causal_information_rate(
       model, y,
       dt = dt, eval_points = eval_points, max_lag = max_lag,
       n_lag = n_lag, engine = match.arg(engine),
-      functional = match.arg(functional),
+      functional = match.arg(functional), margin = margin, tol = tol,
       transition = transition, init_prob = init_prob
     )
     censored <- isTRUE(attr(rate, "censored"))
     monotone <- attr(rate, "monotone")
     converged <- attr(rate, "converged")
+    anchors <- attr(rate, "anchors")
     lead <- as.numeric(rate)
     rate <- as.numeric(rate)
   }
@@ -401,7 +420,8 @@ aci <- function(model,
     grounding_reason = grounding$reason,
     adequacy = adequacy,
     censored = censored,
-    monotone = monotone
+    monotone = monotone,
+    anchors = anchors
   )
   # A typed abstention: the read-out is not one the federation's refusal
   # contract (ORCHESTRA_dev/integration/refusal_contract.R) should treat as a
@@ -463,10 +483,17 @@ S7::method(print, aci_fit) <- function(x, ...) {
   ))
   if (is.finite(x@lead_time)) {
     unit <- if (isTRUE(all.equal(x@dt, 1))) "steps" else "time units"
+    censored_note <- if (isTRUE(x@censored)) {
+      sprintf(
+        " (censored at %d of %d anchors -- a lower bound)",
+        sum(x@anchors$censored), nrow(x@anchors)
+      )
+    } else {
+      ""
+    }
     cat(sprintf(
       "  decision lead-time      : %.3f %s%s\n",
-      x@lead_time, unit,
-      if (isTRUE(x@censored)) " (censored -- a lower bound)" else ""
+      x@lead_time, unit, censored_note
     ))
   } else {
     cat("  decision lead-time      : not computed\n")

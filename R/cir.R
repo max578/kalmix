@@ -39,16 +39,20 @@
 #' \eqn{\tau_\varepsilon = \sup\{L : D(L) > \varepsilon\}}, and
 #' `functional = "objective_exact"` averages it over the tolerance,
 #' \eqn{M^{-1}\int_0^M \tau_\varepsilon \, d\varepsilon} with
-#' \eqn{M = \max_L D(L)}. The default `functional = "objective"` is the
-#' computationally efficient underestimate the source paper gives,
+#' \eqn{M = \max_L D(L)} (Supplementary Information, eqs. 1.19 and 1.22). The
+#' default `functional = "objective"` is the computationally efficient lower
+#' bound the source gives (Supplementary Information, eq. 1.25),
 #' \deqn{\tau(t_0) = \frac1M \int_0^{L_{\max}} D(L)\, dL.}
-#' The two coincide when the profile decreases with lag, by the layer-cake
-#' identity, and the integral form is strictly the smaller as soon as it does
-#' not; a profile that rises before it decays is the ordinary case near the
-#' start of a record. Monotonicity is assumed for convenience in the source
-#' paper and is not required by the theory, so `"objective"` is reported as a
-#' lower bound and `attr(x, "monotone")` records whether the two agree. The
-#' range is averaged over the anchors and scaled to time units by `dt`.
+#' The two are equal exactly when the profile does not increase with lag
+#' (Supplementary Information, Theorem 1.1), and the integral form is strictly
+#' the smaller as soon as it does; a profile that rises before it decays is the
+#' ordinary case near the start of a record. `attr(x, "monotone")` records
+#' whether the two agree. Both functionals are evaluated on the profile
+#' interpolated linearly between the evaluated lags: the integral form by the
+#' trapezoidal rule, and the exact form by integrating the interpolated
+#' subjective range over every tolerance in closed form, so on a
+#' non-increasing profile the two agree to rounding error. The range is
+#' averaged over the anchors and scaled to time units by `dt`.
 #'
 #' Two engines compute the same divergence profile. The default `"online"`
 #' engine grows the future window through a fixed-point smoother recursion: the
@@ -61,8 +65,9 @@
 #' equations, retained as a cross-check on the smoother recursion and restricted
 #' to time-invariant models. The two share the quadrature and the reduction, so
 #' their agreement grades the recursion and not the range functional; the
-#' independent grading of the functional is the conformance suite against
-#' `acir`.
+#' functional is graded separately in the test suite, against the published
+#' definitions evaluated by direct Gaussian conditioning and against
+#' closed-form special cases.
 #'
 #' An anchor whose future window runs past the end of the record cannot be
 #' resolved. The profile is then integrated over the lags the record does
@@ -70,8 +75,9 @@
 #' the anchor is marked censored. So is an anchor whose profile has not decayed
 #' to within `margin` of its peak by the last lag it could be evaluated at,
 #' since the window was too short to see the influence expire. `attr(x,
-#' "censored")` is `TRUE` when any anchor is censored and `attr(x,
-#' "censored_fraction")` gives the proportion that are.
+#' "censored")` is `TRUE` when any anchor is censored, `attr(x,
+#' "censored_fraction")` gives the proportion that are, and `attr(x,
+#' "anchors")` lists every anchor with its own range and censoring record.
 #'
 #' @param model An [ssm].
 #' @param y A numeric vector or matrix of observations.
@@ -89,8 +95,8 @@
 #'   supports, capped at `401` points. A thinned grid over-estimates the
 #'   integral of a sharply decaying profile, so whenever the grid is thinned
 #'   the quadrature is compared with the same reduction on every other point
-#'   and a warning is issued when the two disagree by more than `tol` in
-#'   relative terms.
+#'   and a warning of class `kalmix_unconverged` is issued when the two
+#'   disagree by more than `tol` in relative terms.
 #' @param engine Character -- `"online"` (default) computes the lead-time with a
 #'   fixed-point smoother recursion that avoids re-smoothing and handles
 #'   time-varying models; `"expanding"` reruns the smoother on each truncated
@@ -101,16 +107,17 @@
 #' @param functional Character -- `"objective"` (default) for the efficient
 #'   integral form, `"objective_exact"` for the threshold-averaged form. See
 #'   the details.
-#' @param epsilon Numeric vector -- the tolerance grid the exact functional
-#'   averages the subjective range over, in nats. Defaults to the 129-point
-#'   logarithmic grid `10^seq(-6, 0.5, length.out = 129)`, matching `acir`'s
-#'   former default. Ignored by `functional = "objective"`.
+#' @param epsilon Deprecated and ignored, with a warning of class
+#'   `kalmix_deprecated`. The exact functional now integrates the subjective
+#'   range over every tolerance in closed form, so no tolerance grid is used.
+#'   Defaults to `NULL`.
 #' @param margin Numeric scalar in `(0, 1)` -- the fraction of its peak the
 #'   profile must have decayed below by its last evaluated lag for the anchor
 #'   to count as resolved. Defaults to `0.1`.
 #' @param tol Numeric scalar -- the relative disagreement between the quadrature
-#'   and the same quadrature on half the grid points above which a warning is
-#'   issued. Defaults to `0.02`. Set to `Inf` to silence the check.
+#'   and the same quadrature on half the grid points above which the
+#'   `kalmix_unconverged` warning is issued and `attr(x, "converged")` is
+#'   `FALSE`. Defaults to `0.02`. Set to `Inf` to switch the check off.
 #' @param transition,init_prob The regime-transition matrix and initial
 #'   regime distribution when `model` is a list of regimes; passed to
 #'   [mixture_filter()] and [mixture_smoother()]. Ignored for an [ssm].
@@ -119,9 +126,16 @@
 #'   in the time units set by `dt`), `0` where no future information is
 #'   recoverable, carrying the attributes `censored` (logical),
 #'   `censored_fraction` (numeric), `monotone` (logical, whether every anchor's
-#'   profile decreases with lag), `n_lag` (the grid size used) and `converged`
+#'   profile decreases with lag), `n_lag` (the grid size used), `converged`
 #'   (logical, whether a thinned grid agreed with this one to within `tol`;
-#'   `NA` when the check does not apply, for example a fully resolved grid).
+#'   `NA` when the check does not apply, for example a fully resolved grid) and
+#'   `anchors`, a data frame with one row per anchor: `anchor` (the step
+#'   index), `range` (that anchor's range in the time units set by `dt`),
+#'   `peak` (the profile's maximum, in nats), `last_lag` (the largest lag the
+#'   record let it evaluate, in steps), `truncated` (the record ended before
+#'   `max_lag`), `undecayed` (the profile was still above `margin` of its peak
+#'   at `last_lag`), `censored` (either of the two) and `monotone`. The
+#'   reported range is the mean of the `range` column.
 #' @family causal
 #' @seealso [aci()].
 #' @references
@@ -154,13 +168,25 @@ causal_information_rate <- function(model,
                                    engine = c("online", "expanding"),
                                    functional = c("objective",
                                                   "objective_exact"),
-                                   epsilon = .cir_epsilon_grid(),
+                                   epsilon = NULL,
                                    margin = 0.1,
                                    tol = 0.02,
                                    transition = NULL,
                                    init_prob = NULL) {
   engine <- match.arg(engine)
   functional <- match.arg(functional)
+  if (!is.null(epsilon)) {
+    cli::cli_warn(
+      c(
+        "`epsilon` is deprecated and ignored.",
+        "i" = paste(
+          "The exact functional integrates the subjective range over every",
+          "tolerance in closed form."
+        )
+      ),
+      class = "kalmix_deprecated"
+    )
+  }
   is_regime <- is.list(model) && !S7::S7_inherits(model, ssm)
   if (!is_regime && !S7::S7_inherits(model, ssm)) {
     cli::cli_abort(
@@ -248,24 +274,11 @@ causal_information_rate <- function(model,
     )
   }
 
-  .cir_aggregate(profiles, dt, functional, epsilon, margin, tol,
+  .cir_aggregate(profiles, eval_points, dt, functional, margin, tol,
                  length(lags), max_lag)
 }
 
 # Per-anchor profile engines ----------------------------------------------
-
-#' The tolerance grid the exact functional averages over
-#'
-#' The 129-point logarithmic grid from `1e-6` to `10^0.5` nats, matching
-#' `acir`'s former `aci_cir()` default (now `aci_range()`). The reference
-#' implementation spans the same range with 513 points.
-#'
-#' @returns A numeric vector.
-#' @noRd
-#' @keywords internal
-.cir_epsilon_grid <- function() {
-  10^seq(-6, 0.5, length.out = 129L)
-}
 
 #' The lag grid the divergence profile is evaluated at
 #'
@@ -482,12 +495,13 @@ causal_information_rate <- function(model,
 #'
 #' Reduces every anchor's profile with `.cir_reduce()`, averages the resolved
 #' ranges, scales to time units, checks the quadrature against the same
-#' reduction on half the grid points, and attaches the censoring and
+#' reduction on half the grid points, and attaches the per-anchor censoring and
 #' monotonicity record.
 #'
 #' @param profiles A list of profiles from the per-anchor engines.
+#' @param eval_points Integer vector -- the anchor steps, in profile order.
 #' @param dt Numeric scalar -- the sampling interval.
-#' @param functional,epsilon,margin,tol As in [causal_information_rate()].
+#' @param functional,margin,tol As in [causal_information_rate()].
 #' @param n_lag Integer scalar -- the grid size used, recorded on the result.
 #' @param max_lag Integer scalar -- the largest window lag. The convergence
 #'   check is skipped when the grid already carries every lag up to it, since
@@ -496,24 +510,44 @@ causal_information_rate <- function(model,
 #' @returns A numeric scalar with the documented attributes.
 #' @noRd
 #' @keywords internal
-.cir_aggregate <- function(profiles, dt, functional, epsilon, margin, tol,
+.cir_aggregate <- function(profiles, eval_points, dt, functional, margin, tol,
                            n_lag, max_lag) {
   reduce_all <- function(thin) {
     lapply(profiles, function(p) {
       keep <- if (thin) seq(1L, length(p$lag), by = 2L) else seq_along(p$lag)
       ok <- keep[p$resolved[keep]]
       .cir_reduce(p$lag[ok], p$divergence[ok], functional = functional,
-                  epsilon = epsilon, margin = margin)
+                  margin = margin)
     })
   }
   full <- reduce_all(FALSE)
-  value <- mean(vapply(full, function(r) r$value, numeric(1L))) * dt
+  ranges <- vapply(full, function(r) r$value, numeric(1L)) * dt
+  value <- mean(ranges)
 
-  censored <- vapply(full, function(r) r$censored, logical(1L))
+  # Per-anchor censoring record ---------------------------------------------
+
+  undecayed <- vapply(full, function(r) r$censored, logical(1L))
   # A profile the record could not evaluate to the requested lag is censored
   # whatever its shape: the value is an integral over a shorter window.
   truncated <- vapply(profiles, function(p) !all(p$resolved), logical(1L))
-  censored <- censored | truncated
+  censored <- undecayed | truncated
+  monotone <- vapply(full, function(r) isTRUE(r$monotone), logical(1L))
+  anchors <- data.frame(
+    anchor = as.integer(eval_points),
+    range = ranges,
+    peak = vapply(full, function(r) r$peak, numeric(1L)),
+    last_lag = vapply(
+      profiles,
+      function(p) max(p$lag[p$resolved]),
+      numeric(1L)
+    ),
+    truncated = truncated,
+    undecayed = undecayed,
+    censored = censored,
+    monotone = monotone
+  )
+
+  # Quadrature convergence --------------------------------------------------
 
   # `converged` is NA when the check does not apply (a resolved grid has
   # nothing finer to compare against, or the check is switched off), and
@@ -530,18 +564,21 @@ causal_information_rate <- function(model,
       shift <- abs(coarse - value) / abs(value)
       converged <- shift <= tol
       if (!converged) {
-        cli::cli_warn(c(
-          paste(
-            "The causal influence range has not converged on this",
-            "quadrature grid."
+        cli::cli_warn(
+          c(
+            paste(
+              "The causal influence range has not converged on this",
+              "quadrature grid."
+            ),
+            "i" = paste0(
+              "Dropping every other lag moves it by ",
+              sprintf("%.1f%%", 100 * shift), " (`tol` is ",
+              sprintf("%.1f%%", 100 * tol), ")."
+            ),
+            "i" = "Raise {.arg n_lag} or {.arg max_lag}."
           ),
-          "i" = paste0(
-            "Dropping every other lag moves it by ",
-            sprintf("%.1f%%", 100 * shift), " (`tol` is ",
-            sprintf("%.1f%%", 100 * tol), ")."
-          ),
-          "i" = "Raise {.arg n_lag} or {.arg max_lag}."
-        ))
+          class = "kalmix_unconverged"
+        )
       }
     }
   }
@@ -550,28 +587,29 @@ causal_information_rate <- function(model,
     value,
     censored = any(censored),
     censored_fraction = mean(censored),
-    monotone = all(vapply(full, function(r) isTRUE(r$monotone), logical(1L))),
+    monotone = all(monotone),
     n_lag = n_lag,
-    converged = converged
+    converged = converged,
+    anchors = anchors
   )
 }
 
 #' Threshold-free range from a divergence-versus-lag profile
 #'
-#' Reduces a divergence profile \eqn{D(L)} to a causal influence range by one of
-#' two functionals (Andreou, Chen and Bollt 2026, eqs. 8--9). `"objective"` is
-#' the efficient integral form \eqn{M^{-1}\int D(L)\,dL} with
+#' Reduces a divergence profile \eqn{D(L)}, interpolated linearly between the
+#' evaluated lags, to a causal influence range by one of two functionals
+#' (Andreou, Chen and Bollt 2026, Supplementary Information eqs. 1.22 and
+#' 1.25). `"objective"` is the integral form \eqn{M^{-1}\int D(L)\,dL} with
 #' \eqn{M = \max_L D(L)} the peak; `"objective_exact"` averages the subjective
-#' range over the tolerance grid. Returns zero when there is no recoverable
-#' future information: a near-zero peak would otherwise turn a flat,
-#' numerically-noisy profile into a spurious large ratio, so `M` is floored
-#' against a small absolute tolerance below which the anchor is treated as
-#' carrying no causal information.
+#' range over every tolerance in `(0, M)`. Returns zero when there is no
+#' recoverable future information: a near-zero peak would otherwise turn a
+#' flat, numerically-noisy profile into a spurious large ratio, so `M` is
+#' floored against a small absolute tolerance below which the anchor is treated
+#' as carrying no causal information.
 #'
 #' @param lag An increasing numeric vector of lags, including zero.
 #' @param divergence The matching divergence values, free of `NA`.
 #' @param functional Character -- `"objective"` or `"objective_exact"`.
-#' @param epsilon The tolerance grid for the exact functional.
 #' @param margin Numeric scalar -- the fraction of its peak the profile must
 #'   have fallen below by its last lag to count as resolved.
 #'
@@ -580,7 +618,6 @@ causal_information_rate <- function(model,
 #' @keywords internal
 .cir_reduce <- function(lag, divergence,
                         functional = c("objective", "objective_exact"),
-                        epsilon = .cir_epsilon_grid(),
                         margin = 0.1) {
   functional <- match.arg(functional)
   k <- length(lag)
@@ -593,52 +630,33 @@ causal_information_rate <- function(model,
 
   value <- if (identical(functional, "objective")) {
     area <- sum(diff(lag) * (divergence[-k] + divergence[-1L]) / 2)
-    max(area / peak, 0)
+    area / peak
   } else {
-    tau <- .cir_subjective_range(lag, divergence, epsilon)
-    inside <- epsilon < peak
-    # tau is a decreasing step function of the tolerance; integrate it over
-    # (0, peak] with the endpoints the definition fixes -- the whole evaluated
-    # window as the tolerance vanishes, zero at the peak itself.
-    nodes <- c(0, epsilon[inside], peak)
-    heights <- c(max(tau), tau[inside], 0)
-    ord <- order(nodes)
-    nodes <- nodes[ord]
-    heights <- heights[ord]
-    j <- length(nodes)
-    max(
-      sum(diff(nodes) * (heights[-j] + heights[-1L]) / 2) / peak,
-      0
-    )
+    # Between two consecutive profile values the set of lags above the
+    # tolerance does not change, so the subjective range is linear in the
+    # tolerance there and the midpoint rule over those intervals is exact.
+    nodes <- sort(unique(c(0, divergence[divergence > 0])))
+    mids <- (nodes[-1L] + nodes[-length(nodes)]) / 2
+    sum(diff(nodes) * .cir_subjective_range(lag, divergence, mids)) / peak
   }
 
-  list(value = value, peak = peak, monotone = monotone, censored = censored)
-}
-
-#' Objective range from a divergence-versus-lag profile
-#'
-#' The efficient integral functional alone, kept as a named entry point because
-#' it is the quantity the conformance suite grades against
-#' `acir::aci_range(method = "l1_linf")$tau`.
-#'
-#' @param lag An increasing numeric vector of lags, including zero.
-#' @param divergence The matching divergence values, free of `NA`.
-#'
-#' @returns Numeric scalar -- the range, in the units of `lag`.
-#' @noRd
-#' @keywords internal
-.cir_trapezoid <- function(lag, divergence) {
-  .cir_reduce(lag, divergence, functional = "objective")$value
+  list(
+    value = max(value, 0),
+    peak = peak,
+    monotone = monotone,
+    censored = censored
+  )
 }
 
 #' The subjective causal influence range at each tolerance
 #'
-#' The subjective range at tolerance \eqn{\varepsilon} is the elapsed lag after
-#' which the divergence profile stays below \eqn{\varepsilon} -- the *last* lag
-#' at which it exceeds the tolerance, advanced to the next grid point (Andreou,
-#' Chen and Bollt 2026, eq. 8). A profile that never exceeds the tolerance has
-#' range zero; one still above it at the final lag returns that lag, which is a
-#' lower bound.
+#' The subjective range at tolerance \eqn{\varepsilon} is the supremum of the
+#' lags at which the profile exceeds \eqn{\varepsilon} (Andreou, Chen and Bollt
+#' 2026, Supplementary Information eq. 1.19). On the profile interpolated
+#' linearly between evaluated lags that is the last downward crossing of
+#' \eqn{\varepsilon}. A profile that never exceeds the tolerance has range
+#' zero; one still above it at the final lag returns that lag, which is a lower
+#' bound.
 #'
 #' @param lag An increasing numeric vector of lags, including zero.
 #' @param divergence The matching divergence values.
@@ -656,7 +674,12 @@ causal_information_rate <- function(model,
       if (!length(above)) {
         return(0)
       }
-      lag[min(max(above) + 1L, k)]
+      i <- max(above)
+      if (i == k) {
+        return(lag[k])
+      }
+      lag[i] + (lag[i + 1L] - lag[i]) *
+        (divergence[i] - e) / (divergence[i] - divergence[i + 1L])
     },
     numeric(1L)
   )

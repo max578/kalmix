@@ -14,6 +14,8 @@ aci(
   n_lag = NULL,
   engine = c("online", "expanding"),
   functional = c("objective", "objective_exact"),
+  margin = 0.1,
+  tol = 0.02,
   mechanism = NULL,
   alpha = 0.05,
   transition = NULL,
@@ -45,7 +47,7 @@ used for the lead-time. Defaults to one fifth of the series length.}
 \item{n_lag}{Integer scalar or \code{NULL} -- the number of window lengths the
 divergence profile behind the lead-time is evaluated at; passed to
 \code{\link[=causal_information_rate]{causal_information_rate()}}, which also checks the quadrature has
-converged. Defaults to \code{NULL} (every lag, capped at 65 points).}
+converged. Defaults to \code{NULL} (every lag, capped at 401 points).}
 
 \item{engine}{Character -- the lead-time engine, \code{"online"} (default) or
 \code{"expanding"}; passed to \code{\link[=causal_information_rate]{causal_information_rate()}}.}
@@ -53,6 +55,15 @@ converged. Defaults to \code{NULL} (every lag, capped at 65 points).}
 \item{functional}{Character -- \code{"objective"} (default) for the efficient
 integral form of the range, \code{"objective_exact"} for the threshold-averaged
 form; passed to \code{\link[=causal_information_rate]{causal_information_rate()}}.}
+
+\item{margin}{Numeric scalar in \verb{(0, 1)} -- the fraction of its peak an
+anchor's divergence profile must have decayed below by its last evaluated
+lag for that anchor to count as resolved rather than censored; passed to
+\code{\link[=causal_information_rate]{causal_information_rate()}}. Defaults to \code{0.1}.}
+
+\item{tol}{Numeric scalar -- the relative change a thinned quadrature grid
+may make to the lead-time before it counts as unconverged; passed to
+\code{\link[=causal_information_rate]{causal_information_rate()}}. Defaults to \code{0.02}.}
 
 \item{mechanism}{Optional declared provenance for the model as the
 data-generating mechanism: \code{NULL} (the default, an unverified

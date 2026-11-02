@@ -16,7 +16,8 @@ aci_fit(
   grounding_reason = NA_character_,
   adequacy = NULL,
   censored = FALSE,
-  monotone = NA
+  monotone = NA,
+  anchors = data.frame()
 )
 }
 \arguments{
@@ -64,6 +65,11 @@ and degrades the grounding token.}
 \item{monotone}{Logical scalar -- whether every anchor's divergence profile
 decreases with lag, the condition under which the efficient and exact
 range functionals are the same functional.}
+
+\item{anchors}{A data frame with one row per lead-time anchor, as returned
+in \code{attr(, "anchors")} by \code{\link[=causal_information_rate]{causal_information_rate()}}: each anchor's
+range and whether it was censored, truncated by the end of the record or
+undecayed at its last lag. Empty when the lead-time was not requested.}
 }
 \value{
 An S7 object of class \code{aci_fit}.

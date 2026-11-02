@@ -153,28 +153,115 @@ test_that("the exact and efficient functionals bracket a non-monotone profile", 
   ## integrating its superlevel-set measure over the tolerance give the same
   ## number; the published subjective range takes the LAST crossing rather than
   ## the measure of the superlevel set, so the exact functional is at least the
-  ## efficient one, with equality exactly when the profile is monotone.
+  ## efficient one, with equality exactly when the profile is monotone. On the
+  ## linearly interpolated profile both sides are exact integrals, so the
+  ## equality holds to rounding error, at any scale of the profile.
   lag <- 0:20
-  ## A monotone profile: the two functionals coincide.
   mono <- exp(-lag / 5)
-  eps <- 10^seq(-6, 0.5, length.out = 129L)
-  a <- kalmix:::.cir_reduce(lag, mono, functional = "objective")
-  b <- kalmix:::.cir_reduce(lag, mono, functional = "objective_exact",
-                            epsilon = eps)
-  expect_true(a$monotone)
-  ## Equal up to the one-grid-step advance in the subjective range's
-  ## definition, which is all the discretisation of a continuous identity can
-  ## promise.
-  expect_gte(b$value, a$value)
-  expect_lt(b$value - a$value, 1)
+  for (scale in c(1, 5, 1e-3)) {
+    a <- kalmix:::.cir_reduce(lag, scale * mono, functional = "objective")
+    b <- kalmix:::.cir_reduce(lag, scale * mono,
+                              functional = "objective_exact")
+    expect_true(a$monotone)
+    expect_equal(b$value, a$value, tolerance = 1e-12)
+  }
 
   ## A profile that rises before it decays: the efficient form is strictly
   ## smaller, and the monotonicity flag says so.
   bump <- mono
   bump[2:4] <- bump[2:4] + 0.6
   c2 <- kalmix:::.cir_reduce(lag, bump, functional = "objective")
-  d2 <- kalmix:::.cir_reduce(lag, bump, functional = "objective_exact",
-                             epsilon = eps)
+  d2 <- kalmix:::.cir_reduce(lag, bump, functional = "objective_exact")
   expect_false(c2$monotone)
   expect_lt(c2$value, d2$value)
+})
+
+test_that("an unconverged grid raises a typed warning that aci() can tune", {
+  case <- .cir_quadrature_case()
+  expect_warning(
+    causal_information_rate(
+      case$model, case$sim$x, max_lag = 120L, n_lag = 12L
+    ),
+    class = "kalmix_unconverged"
+  )
+  ## aci() carries the stated tolerance through: the same grid with the check
+  ## switched off is not marked unconverged, and with it on it is.
+  checked <- suppressWarnings(aci(
+    case$model, case$sim$x, max_lag = 120L, n_lag = 12L, tol = 0.02
+  ))
+  unchecked <- aci(
+    case$model, case$sim$x, max_lag = 120L, n_lag = 12L, tol = Inf
+  )
+  expect_true(inherits(checked, "kalmix_abstention"))
+  expect_false(inherits(unchecked, "kalmix_abstention"))
+  expect_equal(checked@lead_time, unchecked@lead_time)
+})
+
+test_that("a supplied tolerance grid is deprecated and does not change the range", {
+  case <- .cir_quadrature_case()
+  plain <- causal_information_rate(
+    case$model, case$sim$x, max_lag = 60L, functional = "objective_exact"
+  )
+  expect_warning(
+    gridded <- causal_information_rate(
+      case$model, case$sim$x, max_lag = 60L, functional = "objective_exact",
+      epsilon = 10^seq(-6, 0.5, length.out = 129L)
+    ),
+    class = "kalmix_deprecated"
+  )
+  expect_identical(as.numeric(gridded), as.numeric(plain))
+})
+
+test_that("every anchor carries its own range and censoring record", {
+  case <- .cir_quadrature_case()
+  anchors <- c(100L, 300L, 580L, 597L)
+  res <- suppressWarnings(causal_information_rate(
+    case$model, case$sim$x, eval_points = anchors, max_lag = 120L
+  ))
+  record <- attr(res, "anchors")
+  expect_s3_class(record, "data.frame")
+  expect_identical(record$anchor, anchors)
+  ## The anchors twenty and three steps from the end are truncated by the
+  ## record. Oracle: a range is the integral of a non-negative profile over
+  ## the lags the record resolved, normalised by that profile's peak, so it
+  ## cannot exceed the last of those lags. Three steps from the end the
+  ## profile has not decayed, so extending it past the record breaks the bound.
+  expect_identical(record$truncated, c(FALSE, FALSE, TRUE, TRUE))
+  expect_identical(record$last_lag, c(120, 120, 20, 3))
+  expect_true(all(record$range <= record$last_lag))
+  ## At the end of the record the lagged smoother is the complete smoother,
+  ## so the profile is zero there. On a thinned grid the last resolved lag
+  ## falls short of that point, where the profile is not yet zero, and the
+  ## bound must still hold.
+  thin <- attr(suppressWarnings(causal_information_rate(
+    case$model, case$sim$x, eval_points = 580L, max_lag = 120L, n_lag = 12L
+  )), "anchors")
+  expect_identical(thin$last_lag, 11)
+  expect_true(thin$truncated)
+  expect_lte(thin$range, thin$last_lag)
+  expect_identical(record$censored, record$truncated | record$undecayed)
+  expect_equal(mean(record$range), as.numeric(res))
+  expect_equal(attr(res, "censored_fraction"), mean(record$censored))
+
+  fit <- suppressWarnings(aci(
+    case$model, case$sim$x, eval_points = anchors, max_lag = 120L
+  ))
+  expect_identical(fit@anchors, record)
+  expect_output(print(fit), "censored at 2 of 4 anchors")
+  expect_identical(nrow(aci(case$model, case$sim$x,
+                            lead_time = FALSE)@anchors), 0L)
+})
+
+test_that("a window too short for the profile to decay censors the anchor", {
+  ## The record is long enough, but five lags do not let the profile fall to a
+  ## tenth of its peak: the anchor is censored for being undecayed, not for
+  ## being truncated.
+  case <- .cir_quadrature_case()
+  res <- suppressWarnings(causal_information_rate(
+    case$model, case$sim$x, eval_points = 300L, max_lag = 5L
+  ))
+  record <- attr(res, "anchors")
+  expect_false(record$truncated)
+  expect_true(record$undecayed)
+  expect_true(attr(res, "censored"))
 })
