@@ -276,8 +276,8 @@ aci_fit <- S7::new_class(
 #'   form; passed to [causal_information_rate()].
 #' @param margin Numeric scalar in `(0, 1)` -- the fraction of its peak an
 #'   anchor's divergence profile must have decayed below by its last evaluated
-#'   lag for that anchor to count as resolved rather than censored; passed to
-#'   [causal_information_rate()]. Defaults to `0.1`.
+#'   lag for that anchor to count as resolved; an anchor still above it is
+#'   censored. Passed to [causal_information_rate()]. Defaults to `0.1`.
 #' @param tol Numeric scalar -- the relative change a thinned quadrature grid
 #'   may make to the lead-time before it counts as unconverged; passed to
 #'   [causal_information_rate()]. Defaults to `0.02`.

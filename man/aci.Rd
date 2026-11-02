@@ -58,8 +58,8 @@ form; passed to \code{\link[=causal_information_rate]{causal_information_rate()}
 
 \item{margin}{Numeric scalar in \verb{(0, 1)} -- the fraction of its peak an
 anchor's divergence profile must have decayed below by its last evaluated
-lag for that anchor to count as resolved rather than censored; passed to
-\code{\link[=causal_information_rate]{causal_information_rate()}}. Defaults to \code{0.1}.}
+lag for that anchor to count as resolved; an anchor still above it is
+censored. Passed to \code{\link[=causal_information_rate]{causal_information_rate()}}. Defaults to \code{0.1}.}
 
 \item{tol}{Numeric scalar -- the relative change a thinned quadrature grid
 may make to the lead-time before it counts as unconverged; passed to
