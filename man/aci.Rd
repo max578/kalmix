@@ -14,12 +14,12 @@ aci(
   n_lag = NULL,
   engine = c("online", "expanding"),
   functional = c("objective", "objective_exact"),
-  margin = 0.1,
-  tol = 0.02,
   mechanism = NULL,
   alpha = 0.05,
   transition = NULL,
-  init_prob = NULL
+  init_prob = NULL,
+  margin = 0.1,
+  tol = 0.02
 )
 }
 \arguments{
@@ -56,15 +56,6 @@ converged. Defaults to \code{NULL} (every lag, capped at 401 points).}
 integral form of the range, \code{"objective_exact"} for the threshold-averaged
 form; passed to \code{\link[=causal_information_rate]{causal_information_rate()}}.}
 
-\item{margin}{Numeric scalar in \verb{(0, 1)} -- the fraction of its peak an
-anchor's divergence profile must have decayed below by its last evaluated
-lag for that anchor to count as resolved; an anchor still above it is
-censored. Passed to \code{\link[=causal_information_rate]{causal_information_rate()}}. Defaults to \code{0.1}.}
-
-\item{tol}{Numeric scalar -- the relative change a thinned quadrature grid
-may make to the lead-time before it counts as unconverged; passed to
-\code{\link[=causal_information_rate]{causal_information_rate()}}. Defaults to \code{0.02}.}
-
 \item{mechanism}{Optional declared provenance for the model as the
 data-generating mechanism: \code{NULL} (the default, an unverified
 mechanism), or a list carrying a \code{verified_on} \code{Date} on which the model
@@ -77,6 +68,15 @@ diagnostics abstain at. Defaults to \code{0.05}.}
 \item{transition, init_prob}{The regime-transition matrix and initial
 regime distribution when \code{model} is a list of regimes (see
 \code{\link[=mixture_filter]{mixture_filter()}}); ignored for an \link{ssm}. Default to \code{NULL}.}
+
+\item{margin}{Numeric scalar in \verb{(0, 1)} -- the fraction of its peak an
+anchor's divergence profile must have decayed below by its last evaluated
+lag for that anchor to count as resolved; an anchor still above it is
+censored. Passed to \code{\link[=causal_information_rate]{causal_information_rate()}}. Defaults to \code{0.1}.}
+
+\item{tol}{Numeric scalar -- the relative change a thinned quadrature grid
+may make to the lead-time before it counts as unconverged; passed to
+\code{\link[=causal_information_rate]{causal_information_rate()}}. Defaults to \code{0.02}.}
 }
 \value{
 An \link{aci_fit}.

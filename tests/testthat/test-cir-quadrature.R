@@ -265,3 +265,67 @@ test_that("a window too short for the profile to decay censors the anchor", {
   expect_true(record$undecayed)
   expect_true(attr(res, "censored"))
 })
+
+test_that("aci() passes the censoring margin to the lead-time", {
+  ## Twelve lags do not let the profile fall to a tenth of its peak but do let
+  ## it fall below three tenths: the default margin censors the anchors and a
+  ## margin of 0.3 resolves them. The per-anchor record aci() keeps must be the
+  ## one causal_information_rate() returns for the same margin.
+  case <- .cir_quadrature_case()
+  tight <- aci(case$model, case$sim$x, max_lag = 12L)
+  wide <- aci(case$model, case$sim$x, max_lag = 12L, margin = 0.3)
+  expect_true(tight@censored)
+  expect_false(wide@censored)
+  direct <- causal_information_rate(
+    case$model, case$sim$x, max_lag = 12L, margin = 0.3
+  )
+  expect_identical(wide@anchors, attr(direct, "anchors"))
+})
+
+test_that("aci() rejects a bad margin or tolerance whether or not it reads the lead-time", {
+  case <- .cir_quadrature_case()
+  for (lead_time in c(FALSE, TRUE)) {
+    expect_error(
+      aci(case$model, case$sim$x, lead_time = lead_time, margin = 2),
+      "`margin` must be a scalar in `(0, 1)`", fixed = TRUE
+    )
+    expect_error(
+      aci(case$model, case$sim$x, lead_time = lead_time, margin = list(0.1)),
+      "`margin` must be a scalar in `(0, 1)`", fixed = TRUE
+    )
+    expect_error(
+      aci(case$model, case$sim$x, lead_time = lead_time, tol = -1),
+      "`tol` must be a positive scalar", fixed = TRUE
+    )
+  }
+})
+
+test_that("a positional call written for the earlier signature reaches the same arguments", {
+  ## Every argument up to `init_prob` keeps its 0.6.0 position, so a call that
+  ## passes them by position gives what the same call with every argument
+  ## named gives.
+  case <- .cir_quadrature_case()
+  mech <- list(verified_on = as.Date("2026-11-02"))
+  positional <- aci(
+    case$model, case$sim$x, FALSE, 1, NULL, NULL, NULL,
+    "online", "objective", mech, 0.01
+  )
+  named <- aci(
+    case$model, case$sim$x, lead_time = FALSE, mechanism = mech, alpha = 0.01
+  )
+  expect_identical(positional@grounding, "grounded")
+  expect_identical(positional@adequacy@alpha, 0.01)
+  expect_identical(positional@grounding, named@grounding)
+  expect_identical(positional@causal_information, named@causal_information)
+
+  positional <- aci(
+    case$model, case$sim$x, TRUE, 1, NULL, 60L, NULL,
+    "online", "objective", mech, 0.01
+  )
+  named <- aci(
+    case$model, case$sim$x, max_lag = 60L, mechanism = mech, alpha = 0.01
+  )
+  expect_identical(positional@grounding, "grounded")
+  expect_identical(positional@lead_time, named@lead_time)
+  expect_identical(positional@anchors, named@anchors)
+})

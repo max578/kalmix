@@ -11,9 +11,6 @@
   previously differed by about half a step, and the exact form moved when
   the profile was rescaled. `causal_information_rate()`'s `epsilon` is
   deprecated and ignored, with a warning of class `kalmix_deprecated`.
-* `aci()` gains `margin` and `tol` after `functional`, so calls that pass
-  `mechanism`, `alpha`, `transition` or `init_prob` by position must now
-  name them.
 
 ## New features
 
@@ -22,9 +19,11 @@
   range, peak divergence and last resolved lag, and whether it was truncated
   by the end of the record, undecayed at its last lag, censored or
   monotone. `print()` reports how many anchors are censored.
-* `aci()` passes `margin` and `tol` to `causal_information_rate()`, so the
-  censoring margin and the convergence tolerance can be set from the
-  read-out itself.
+* `aci()` gains `margin` and `tol`, passed to `causal_information_rate()`,
+  so the censoring margin and the convergence tolerance can be set from the
+  read-out itself. They come after the existing arguments, so calls that
+  pass arguments by position are unaffected, and `aci()` checks them even
+  when it does not compute the lead-time.
 * The warning raised when the lag quadrature has not converged carries the
   class `kalmix_unconverged`.
 

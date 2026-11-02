@@ -196,13 +196,7 @@ causal_information_rate <- function(model,
   if (length(dt) != 1L || !is.finite(dt) || dt <= 0) {
     cli::cli_abort("`dt` must be a finite positive scalar.")
   }
-  if (length(margin) != 1L || !is.finite(margin) ||
-      margin <= 0 || margin >= 1) {
-    cli::cli_abort("`margin` must be a scalar in `(0, 1)`.")
-  }
-  if (length(tol) != 1L || is.na(tol) || tol <= 0) {
-    cli::cli_abort("`tol` must be a positive scalar, or `Inf`.")
-  }
+  .check_margin_tol(margin, tol)
   ref_model <- if (is_regime) model[[1L]] else model
   y <- .check_observations(y, ref_model)
   n <- nrow(y)
@@ -490,6 +484,26 @@ causal_information_rate <- function(model,
 }
 
 # Profile reduction and anchor placement -----------------------------------
+
+#' Validate the censoring margin and the convergence tolerance
+#'
+#' Shared by [causal_information_rate()] and [aci()], so both reject a bad
+#' value with the same message, and [aci()] does so whether or not it computes
+#' the lead-time.
+#'
+#' @param margin,tol As in [causal_information_rate()].
+#' @returns `NULL`, invisibly; called for its error.
+#' @noRd
+.check_margin_tol <- function(margin, tol) {
+  if (!is.numeric(margin) || length(margin) != 1L || !is.finite(margin) ||
+      margin <= 0 || margin >= 1) {
+    cli::cli_abort("`margin` must be a scalar in `(0, 1)`.")
+  }
+  if (!is.numeric(tol) || length(tol) != 1L || is.na(tol) || tol <= 0) {
+    cli::cli_abort("`tol` must be a positive scalar, or `Inf`.")
+  }
+  invisible(NULL)
+}
 
 #' Reduce a set of per-anchor profiles to one lead-time
 #'

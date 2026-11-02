@@ -274,13 +274,6 @@ aci_fit <- S7::new_class(
 #' @param functional Character -- `"objective"` (default) for the efficient
 #'   integral form of the range, `"objective_exact"` for the threshold-averaged
 #'   form; passed to [causal_information_rate()].
-#' @param margin Numeric scalar in `(0, 1)` -- the fraction of its peak an
-#'   anchor's divergence profile must have decayed below by its last evaluated
-#'   lag for that anchor to count as resolved; an anchor still above it is
-#'   censored. Passed to [causal_information_rate()]. Defaults to `0.1`.
-#' @param tol Numeric scalar -- the relative change a thinned quadrature grid
-#'   may make to the lead-time before it counts as unconverged; passed to
-#'   [causal_information_rate()]. Defaults to `0.02`.
 #' @param mechanism Optional declared provenance for the model as the
 #'   data-generating mechanism: `NULL` (the default, an unverified
 #'   mechanism), or a list carrying a `verified_on` `Date` on which the model
@@ -288,6 +281,13 @@ aci_fit <- S7::new_class(
 #'   mechanism can raise an adequate read-out to a `"grounded"` verdict.
 #' @param alpha Numeric scalar -- the significance level the model-adequacy
 #'   diagnostics abstain at. Defaults to `0.05`.
+#' @param margin Numeric scalar in `(0, 1)` -- the fraction of its peak an
+#'   anchor's divergence profile must have decayed below by its last evaluated
+#'   lag for that anchor to count as resolved; an anchor still above it is
+#'   censored. Passed to [causal_information_rate()]. Defaults to `0.1`.
+#' @param tol Numeric scalar -- the relative change a thinned quadrature grid
+#'   may make to the lead-time before it counts as unconverged; passed to
+#'   [causal_information_rate()]. Defaults to `0.02`.
 #'
 #' @returns An [aci_fit].
 #' @family causal
@@ -333,12 +333,12 @@ aci <- function(model,
                 n_lag = NULL,
                 engine = c("online", "expanding"),
                 functional = c("objective", "objective_exact"),
-                margin = 0.1,
-                tol = 0.02,
                 mechanism = NULL,
                 alpha = 0.05,
                 transition = NULL,
-                init_prob = NULL) {
+                init_prob = NULL,
+                margin = 0.1,
+                tol = 0.02) {
   is_regime <- is.list(model) && !S7::S7_inherits(model, ssm)
   if (!is_regime && !S7::S7_inherits(model, ssm)) {
     cli::cli_abort(
@@ -348,6 +348,7 @@ aci <- function(model,
   if (length(dt) != 1L || !is.finite(dt) || dt <= 0) {
     cli::cli_abort("`dt` must be a finite positive scalar.")
   }
+  .check_margin_tol(margin, tol)
 
   if (is_regime) {
     filter <- mixture_filter(model, y, transition = transition,
