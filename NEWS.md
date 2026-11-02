@@ -1,5 +1,53 @@
 # kalmix (development version)
 
+## Breaking changes
+
+* `functional = "objective_exact"` now evaluates the range exactly: the
+  subjective range is read off the divergence profile interpolated linearly
+  between lags, and its average over the tolerance is integrated in closed
+  form instead of on a fixed 129-point grid. On a profile that does not rise
+  with lag the exact and integral forms now agree to rounding error, as
+  Theorem 1.1 of the source's Supplementary Information requires. They
+  previously differed by about half a step, and the exact form moved when
+  the profile was rescaled. `causal_information_rate()`'s `epsilon` is
+  deprecated and ignored, with a warning of class `kalmix_deprecated`.
+* `aci()` gains `margin` and `tol` after `functional`, so calls that pass
+  `mechanism`, `alpha`, `transition` or `init_prob` by position must now
+  name them.
+
+## New features
+
+* `causal_information_rate()` returns an `anchors` attribute and `aci_fit`
+  gains an `anchors` property: one row per lead-time anchor, with its own
+  range, peak divergence and last resolved lag, and whether it was truncated
+  by the end of the record, undecayed at its last lag, censored or
+  monotone. `print()` reports how many anchors are censored.
+* `aci()` passes `margin` and `tol` to `causal_information_rate()`, so the
+  censoring margin and the convergence tolerance can be set from the
+  read-out itself.
+* The warning raised when the lag quadrature has not converged carries the
+  class `kalmix_unconverged`.
+
+## Testing
+
+* A new conformance suite grades the causal information, the divergence
+  profile and both range functionals against the published definitions,
+  evaluated by conditioning the joint Gaussian law directly, and against
+  closed-form cases: a stationary scalar model, the expected profile under
+  the generating model, and an observation that carries no information
+  about the state. It replaces the suite that graded against `acir`, which
+  leaves `Suggests` and `Remotes`. The CI workflows no longer install it.
+* A planted-truth suite exercises a hidden store observed through a forced
+  surface layer: parameter recovery by increment regression, out-of-sample
+  reconstruction of the store, the adequacy gate, a nil-causality control
+  and a surrogate band.
+
+## Documentation
+
+* `aci()`'s `n_lag` documentation now gives the 401-lag cap the code uses.
+
+## Other changes
+
 * The package has a logo.
 * README carries status badges and lists related packages.
 * CI runs lintr (report-only) and test coverage.
