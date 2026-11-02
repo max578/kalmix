@@ -34,8 +34,9 @@
   evaluated by conditioning the joint Gaussian law directly, and against
   closed-form cases: a stationary scalar model, the expected profile under
   the generating model, and an observation that carries no information
-  about the state. It replaces the suite that graded against `acir`, which
-  leaves `Suggests` and `Remotes`. The CI workflows no longer install it.
+  about the state. The published equations and these closed-form cases are
+  now the conformance oracle, in place of a second implementation, which
+  leaves `Suggests` and `Remotes`.
 * A planted-truth suite exercises a hidden store observed through a forced
   surface layer: parameter recovery by increment regression, out-of-sample
   reconstruction of the store, the adequacy gate, a nil-causality control
