@@ -1,4 +1,4 @@
-# kalmix (development version)
+# kalmix 0.7.0
 
 ## Breaking changes
 
