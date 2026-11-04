@@ -1,0 +1,13 @@
+pandoc: 3.8.3
+pkgdown: 2.2.1
+pkgdown_sha: ~
+articles:
+  assimilative_causal_inference: assimilative_causal_inference.html
+  change_points: change_points.html
+  elliott_spread_model: elliott_spread_model.html
+  pairs_trading: pairs_trading.html
+  state_space: state_space.html
+last_built: 2026-11-04T01:37Z
+urls:
+  reference: https://max578.github.io/kalmix/reference
+  article: https://max578.github.io/kalmix/articles
