@@ -17,7 +17,7 @@ set.seed(1)
 has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
 ```
 
-```{r library}
+```{r library, message = FALSE}
 library(kalmix)
 ```
 
