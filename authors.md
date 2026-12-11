@@ -24,13 +24,13 @@ Source:
 
 Moldovan, M. and van der Hoek, J. (2026). kalmix: General State-Space
 Modelling, Filtering and Change-Point Detection. R package version
-0.7.0. https://github.com/max578/kalmix
+0.7.0.9000. https://github.com/max578/kalmix
 
     @Manual{,
       title = {{kalmix}: General State-Space Modelling, Filtering and Change-Point Detection},
       author = {Max Moldovan and Johannes {van der Hoek}},
       year = {2026},
-      note = {R package version 0.7.0},
+      note = {R package version 0.7.0.9000},
       url = {https://github.com/max578/kalmix},
     }
 

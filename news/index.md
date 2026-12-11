@@ -1,5 +1,10 @@
 # Changelog
 
+## kalmix (development version)
+
+- Attaching the package prints a message: this is a development release,
+  all exports are experimental, and it is not on CRAN.
+
 ## kalmix 0.7.0
 
 ### Breaking changes
